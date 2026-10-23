@@ -22,6 +22,8 @@ Android may unregister foreground HID when the app leaves the foreground. Native
 
 Report count means root-confirmed sends for USB and accepted transport sends for Bluetooth, not application-level acknowledgments from a Windows game.
 
+The touchscreen offers Full, Switch-style and Simple RPG presets. Android preferences store one global layout key; unknown or unavailable values fall back to Full. A selection resets Dart input state, waits for the serialized neutral report, persists the preference and then renders the new surface. Layouts only change labels, positions and which controls are shown: the generic HID identity, button usages, report descriptor, body bytes and transport paths remain the same.
+
 Reference: [Android HID Device API](https://developer.android.com/reference/android/bluetooth/BluetoothHidDevice),
 [Windows joystick capabilities](https://learn.microsoft.com/en-us/windows/win32/api/joystickapi/ns-joystickapi-joycaps),
 and [USB HID specifications and usage tables](https://www.usb.org/hid).

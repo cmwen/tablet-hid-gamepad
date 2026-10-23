@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'controller_layout.dart';
 import 'gamepad.dart';
 
 void main() {
@@ -41,6 +42,10 @@ class _ControllerScreenState extends State<ControllerScreen>
   Map<String, dynamic> status = {};
   Timer? timer;
   bool sending = false, dirty = false, connected = false;
+  bool changingLayout = false, layoutInteracted = false;
+  int layoutRevision = 0;
+  Completer<void>? pendingSend;
+  ControllerLayout layout = ControllerLayout.full;
   String? localError;
   @override
   void initState() {
@@ -48,7 +53,68 @@ class _ControllerScreenState extends State<ControllerScreen>
     WidgetsBinding.instance.addObserver(this);
     pad.addListener(input);
     timer = Timer.periodic(const Duration(milliseconds: 250), (_) => refresh());
+    loadLayout();
     refresh();
+  }
+
+  Future<void> loadLayout() async {
+    final revision = layoutRevision;
+    try {
+      final saved = await channel.invokeMethod<Object?>('getLayout');
+      final restored = ControllerLayout.fromStorageKey(saved);
+      if (!mounted ||
+          layoutInteracted ||
+          revision != layoutRevision ||
+          restored == layout) {
+        return;
+      }
+      setState(() => changingLayout = true);
+      pad.reset();
+      await flushInput();
+      if (!mounted) return;
+      if (layoutInteracted || revision != layoutRevision) {
+        setState(() => changingLayout = false);
+        return;
+      }
+      setState(() {
+        layout = restored;
+        changingLayout = false;
+      });
+    } on MissingPluginException {
+      // Native preview and older builds keep the safe Full default.
+    } on PlatformException {
+      // A preference read failure should never prevent controller use.
+    }
+  }
+
+  Future<void> selectLayout(ControllerLayout next) async {
+    if (layout == next || changingLayout) return;
+    layoutInteracted = true;
+    layoutRevision++;
+    setState(() => changingLayout = true);
+    pad.reset();
+    await flushInput();
+    try {
+      await channel.invokeMethod<void>('setLayout', {
+        'layout': next.storageKey,
+      });
+    } on MissingPluginException {
+      // Widget preview has no native preference store.
+    } on PlatformException catch (e) {
+      if (mounted) setState(() => localError = e.message);
+    }
+    if (mounted) {
+      setState(() {
+        layout = next;
+        changingLayout = false;
+      });
+    }
+  }
+
+  Future<void> flushInput() async {
+    final inFlight = pendingSend?.future;
+    if (inFlight != null) await inFlight;
+    if (dirty && mounted) await send();
   }
 
   Future<void> refresh() async {
@@ -73,9 +139,21 @@ class _ControllerScreenState extends State<ControllerScreen>
     send();
   }
 
-  Future<void> send() async {
-    if (sending) return;
+  void userControlInput() {
+    layoutInteracted = true;
+    layoutRevision++;
+  }
+
+  Future<void> send() {
+    if (sending) return pendingSend?.future ?? Future<void>.value();
+    final completion = Completer<void>();
+    pendingSend = completion;
     sending = true;
+    unawaited(drainReports(completion));
+    return completion.future;
+  }
+
+  Future<void> drainReports(Completer<void> completion) async {
     try {
       while (dirty && mounted) {
         dirty = false;
@@ -88,6 +166,8 @@ class _ControllerScreenState extends State<ControllerScreen>
       if (mounted) setState(() => localError = e.message);
     } finally {
       sending = false;
+      pendingSend = null;
+      completion.complete();
     }
   }
 
@@ -253,6 +333,31 @@ class _ControllerScreenState extends State<ControllerScreen>
                   ),
                 ),
                 const Spacer(),
+                PopupMenuButton<ControllerLayout>(
+                  tooltip: 'Controller layout',
+                  initialValue: layout,
+                  enabled: !changingLayout,
+                  onSelected: selectLayout,
+                  itemBuilder: (context) => [
+                    for (final option in ControllerLayout.values)
+                      PopupMenuItem(value: option, child: Text(option.label)),
+                  ],
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.gamepad_outlined, size: 18),
+                        const SizedBox(width: 6),
+                        Text(layout.label),
+                        const Icon(Icons.arrow_drop_down),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
                 Icon(
                   Icons.circle,
                   size: 9,
@@ -307,170 +412,341 @@ class _ControllerScreenState extends State<ControllerScreen>
             ),
           ),
           Expanded(
-            child: LayoutBuilder(
-              builder: (context, box) {
-                final unit = math.min(box.maxHeight / 350, box.maxWidth / 760);
-                return Center(
-                  child: SizedBox(
-                    width: 760 * unit,
-                    height: 350 * unit,
-                    child: FittedBox(
-                      child: SizedBox(
-                        width: 760,
-                        height: 350,
-                        child: Stack(
-                          children: [
-                            positioned(28, 12, hold('LB', 4, width: 120)),
-                            positioned(610, 12, hold('RB', 5, width: 120)),
-                            positioned(
-                              170,
-                              12,
-                              HoldControl(
-                                label: 'LT',
-                                width: 80,
-                                onChanged: (v) => pad.trigger(true, v),
-                              ),
-                            ),
-                            positioned(
-                              510,
-                              12,
-                              HoldControl(
-                                label: 'RT',
-                                width: 80,
-                                onChanged: (v) => pad.trigger(false, v),
-                              ),
-                            ),
-                            positioned(
-                              38,
-                              78,
-                              StickControl(
-                                label: 'LEFT STICK',
-                                onChanged: (x, y) => pad.stick(true, x, y),
-                              ),
-                            ),
-                            positioned(
-                              420,
-                              174,
-                              StickControl(
-                                label: 'RIGHT STICK',
-                                onChanged: (x, y) => pad.stick(false, x, y),
-                              ),
-                            ),
-                            positioned(
-                              222,
-                              194,
-                              SizedBox(
-                                width: 132,
-                                height: 132,
-                                child: Stack(
-                                  children: [
-                                    positioned(44, 0, hat('↑', 0)),
-                                    positioned(88, 44, hat('→', 2)),
-                                    positioned(44, 88, hat('↓', 4)),
-                                    positioned(0, 44, hat('←', 6)),
-                                    const Positioned(
-                                      left: 51,
-                                      top: 52,
-                                      child: Icon(
-                                        Icons.add,
+            child: changingLayout
+                ? const Center(child: CircularProgressIndicator())
+                : LayoutBuilder(
+                    key: ValueKey(layout),
+                    builder: (context, box) {
+                      if (layout == ControllerLayout.simpleRpg) {
+                        return simpleRpgSurface(box);
+                      }
+                      final faceIds = layout.faceButtonIds;
+                      final faceLabels = layout.faceButtonLabels;
+                      final unit = math.min(
+                        box.maxHeight / 350,
+                        box.maxWidth / 760,
+                      );
+                      return Center(
+                        child: SizedBox(
+                          width: 760 * unit,
+                          height: 350 * unit,
+                          child: FittedBox(
+                            child: SizedBox(
+                              width: 760,
+                              height: 350,
+                              child: Stack(
+                                children: [
+                                  positioned(
+                                    28,
+                                    12,
+                                    hold(
+                                      layout == ControllerLayout.switchStyle
+                                          ? 'L'
+                                          : 'LB',
+                                      4,
+                                      width: 120,
+                                    ),
+                                  ),
+                                  positioned(
+                                    610,
+                                    12,
+                                    hold(
+                                      layout == ControllerLayout.switchStyle
+                                          ? 'R'
+                                          : 'RB',
+                                      5,
+                                      width: 120,
+                                    ),
+                                  ),
+                                  positioned(
+                                    170,
+                                    12,
+                                    HoldControl(
+                                      label:
+                                          layout == ControllerLayout.switchStyle
+                                          ? 'ZL'
+                                          : 'LT',
+                                      width: 80,
+                                      onChanged: (v) {
+                                        userControlInput();
+                                        pad.trigger(true, v);
+                                      },
+                                    ),
+                                  ),
+                                  positioned(
+                                    510,
+                                    12,
+                                    HoldControl(
+                                      label:
+                                          layout == ControllerLayout.switchStyle
+                                          ? 'ZR'
+                                          : 'RT',
+                                      width: 80,
+                                      onChanged: (v) {
+                                        userControlInput();
+                                        pad.trigger(false, v);
+                                      },
+                                    ),
+                                  ),
+                                  positioned(
+                                    38,
+                                    78,
+                                    StickControl(
+                                      label: 'LEFT STICK',
+                                      onChanged: (x, y) {
+                                        userControlInput();
+                                        pad.stick(true, x, y);
+                                      },
+                                    ),
+                                  ),
+                                  positioned(
+                                    420,
+                                    174,
+                                    StickControl(
+                                      label: 'RIGHT STICK',
+                                      onChanged: (x, y) {
+                                        userControlInput();
+                                        pad.stick(false, x, y);
+                                      },
+                                    ),
+                                  ),
+                                  positioned(
+                                    222,
+                                    194,
+                                    SizedBox(
+                                      width: 132,
+                                      height: 132,
+                                      child: Stack(
+                                        children: [
+                                          positioned(44, 0, hat('↑', 0)),
+                                          positioned(88, 44, hat('→', 2)),
+                                          positioned(44, 88, hat('↓', 4)),
+                                          positioned(0, 44, hat('←', 6)),
+                                          const Positioned(
+                                            left: 51,
+                                            top: 52,
+                                            child: Icon(
+                                              Icons.add,
+                                              color: Colors.white24,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                  positioned(
+                                    590,
+                                    76,
+                                    SizedBox(
+                                      width: 142,
+                                      height: 142,
+                                      child: Stack(
+                                        children: [
+                                          positioned(
+                                            47,
+                                            0,
+                                            hold(
+                                              faceLabels[0],
+                                              faceIds[0],
+                                              color: faceColor(faceLabels[0]),
+                                            ),
+                                          ),
+                                          positioned(
+                                            94,
+                                            47,
+                                            hold(
+                                              faceLabels[1],
+                                              faceIds[1],
+                                              color: faceColor(faceLabels[1]),
+                                            ),
+                                          ),
+                                          positioned(
+                                            47,
+                                            94,
+                                            hold(
+                                              faceLabels[2],
+                                              faceIds[2],
+                                              color: faceColor(faceLabels[2]),
+                                            ),
+                                          ),
+                                          positioned(
+                                            0,
+                                            47,
+                                            hold(
+                                              faceLabels[3],
+                                              faceIds[3],
+                                              color: faceColor(faceLabels[3]),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                  positioned(
+                                    285,
+                                    84,
+                                    hold(
+                                      layout == ControllerLayout.switchStyle
+                                          ? '−'
+                                          : 'SELECT',
+                                      6,
+                                      width: 76,
+                                    ),
+                                  ),
+                                  positioned(
+                                    395,
+                                    84,
+                                    hold(
+                                      layout == ControllerLayout.switchStyle
+                                          ? '+'
+                                          : 'START',
+                                      7,
+                                      width: 76,
+                                    ),
+                                  ),
+                                  positioned(350, 140, hold('⌂', 8, width: 60)),
+                                  positioned(
+                                    44,
+                                    288,
+                                    hold('L3', 9, width: 120),
+                                  ),
+                                  positioned(
+                                    610,
+                                    288,
+                                    hold('R3', 10, width: 120),
+                                  ),
+                                  const Positioned(
+                                    left: 288,
+                                    top: 28,
+                                    child: Text(
+                                      'PLAY / ANYWHERE',
+                                      style: TextStyle(
                                         color: Colors.white24,
+                                        letterSpacing: 3,
+                                        fontSize: 12,
                                       ),
                                     ),
-                                  ],
-                                ),
+                                  ),
+                                ],
                               ),
                             ),
-                            positioned(
-                              590,
-                              76,
-                              SizedBox(
-                                width: 142,
-                                height: 142,
-                                child: Stack(
-                                  children: [
-                                    positioned(
-                                      47,
-                                      0,
-                                      hold(
-                                        'Y',
-                                        3,
-                                        color: const Color(0xffeacb77),
-                                      ),
-                                    ),
-                                    positioned(
-                                      94,
-                                      47,
-                                      hold(
-                                        'B',
-                                        1,
-                                        color: const Color(0xfff1989c),
-                                      ),
-                                    ),
-                                    positioned(
-                                      47,
-                                      94,
-                                      hold('A', 0, color: mint),
-                                    ),
-                                    positioned(
-                                      0,
-                                      47,
-                                      hold(
-                                        'X',
-                                        2,
-                                        color: const Color(0xff87bafb),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            positioned(285, 84, hold('SELECT', 6, width: 76)),
-                            positioned(395, 84, hold('START', 7, width: 76)),
-                            positioned(350, 140, hold('⌂', 8, width: 60)),
-                            positioned(44, 288, hold('L3', 9, width: 120)),
-                            positioned(610, 288, hold('R3', 10, width: 120)),
-                            const Positioned(
-                              left: 288,
-                              top: 28,
-                              child: Text(
-                                'PLAY / ANYWHERE',
-                                style: TextStyle(
-                                  color: Colors.white24,
-                                  letterSpacing: 3,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ),
-                          ],
+                          ),
                         ),
-                      ),
-                    ),
+                      );
+                    },
                   ),
-                );
-              },
-            ),
           ),
         ],
       ),
     ),
   );
+  Widget simpleRpgSurface(BoxConstraints box) {
+    final unit = math.min(box.maxHeight / 350, box.maxWidth / 760);
+    final faceIds = layout.faceButtonIds;
+    final faceLabels = layout.faceButtonLabels;
+    return Center(
+      child: SizedBox(
+        width: 760 * unit,
+        height: 350 * unit,
+        child: FittedBox(
+          child: SizedBox(
+            width: 760,
+            height: 350,
+            child: Stack(
+              children: [
+                positioned(
+                  105,
+                  58,
+                  SizedBox(
+                    width: 228,
+                    height: 228,
+                    child: Stack(
+                      children: [
+                        positioned(79, 0, hat('↑', 0, size: 70)),
+                        positioned(158, 79, hat('→', 2, size: 70)),
+                        positioned(79, 158, hat('↓', 4, size: 70)),
+                        positioned(0, 79, hat('←', 6, size: 70)),
+                        const Positioned(
+                          left: 91,
+                          top: 91,
+                          child: Icon(
+                            Icons.add,
+                            color: Colors.white24,
+                            size: 46,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                positioned(
+                  430,
+                  105,
+                  hold(faceLabels[0], faceIds[0], width: 140, height: 78),
+                ),
+                positioned(
+                  590,
+                  105,
+                  hold(faceLabels[1], faceIds[1], width: 140, height: 78),
+                ),
+                positioned(
+                  510,
+                  222,
+                  hold('MENU', simpleRpgMenuButtonId, width: 140, height: 70),
+                ),
+                const Positioned(
+                  left: 326,
+                  top: 31,
+                  child: Text(
+                    'SIMPLE RPG',
+                    style: TextStyle(
+                      color: Colors.white24,
+                      letterSpacing: 3,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget positioned(double x, double y, Widget child) =>
       Positioned(left: x, top: y, child: child);
+  Color faceColor(String label) => switch (label) {
+    'A' => mint,
+    'B' => const Color(0xfff1989c),
+    'X' => const Color(0xff87bafb),
+    'Y' => const Color(0xffeacb77),
+    _ => Colors.white70,
+  };
   Widget hold(
     String label,
     int index, {
     double width = 46,
+    double height = 44,
     Color color = Colors.white70,
   }) => HoldControl(
     label: label,
     width: width,
+    height: height,
     color: color,
-    onChanged: (v) => pad.button(index, v),
+    onChanged: (v) {
+      userControlInput();
+      pad.button(index, v);
+    },
   );
-  Widget hat(String label, int value) => HoldControl(
+  Widget hat(String label, int value, {double size = 44}) => HoldControl(
     label: label,
-    width: 44,
-    onChanged: (v) => pad.direction(value, v),
+    width: size,
+    height: size,
+    onChanged: (v) {
+      userControlInput();
+      pad.direction(value, v);
+    },
   );
 }
 
@@ -480,11 +756,13 @@ class HoldControl extends StatefulWidget {
     required this.label,
     required this.onChanged,
     this.width = 46,
+    this.height = 44,
     this.color = Colors.white70,
   });
   final String label;
   final ValueChanged<bool> onChanged;
   final double width;
+  final double height;
   final Color color;
   @override
   State<HoldControl> createState() => _HoldControlState();
@@ -520,7 +798,7 @@ class _HoldControlState extends State<HoldControl> {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 60),
         width: widget.width,
-        height: 44,
+        height: widget.height,
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: pointer != null

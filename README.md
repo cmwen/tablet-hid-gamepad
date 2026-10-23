@@ -36,6 +36,12 @@ The USB backend uses FunctionFS because some tablet kernels expose `f_hid` but i
 
 LT/RT send independent digital buttons 12/13; no trigger axes or pressure are advertised. The D-pad uses an eight-way HID hat. Pointer cancellation, connection transitions, app backgrounding and Stop release controls. USB helper EOF also sends neutral and restores the original gadget. After an abrupt power loss or root failure, recovery may require relaunch or reboot.
 
+## Touchscreen layouts
+
+Choose **Full**, **Switch-style** or **Simple RPG** from the layout menu in the controller header. The choice is saved on this tablet and defaults to Full if no valid preference is available. Changing layouts releases all held controls and sends a neutral report before the new controls are used.
+
+Full keeps every existing control. Switch-style places Nintendo face labels in their familiar positions: **A** right, **B** bottom, **X** top and **Y** left; shoulder labels are L/R and ZL/ZR. These labels describe the touchscreen controls. Reports still contain generic HID button numbers: A is button 1, B button 2, X button 3 and Y button 4. Hosts and games assign meaning to those usages, so this is not Nintendo Switch protocol or console compatibility. Simple RPG provides a larger D-pad, Confirm (button 1), Cancel (button 2) and Menu (button 8/Start). All presets use the same USB and Bluetooth HID transports and report format.
+
 ## If a game moves while untouched
 
 Stop the controller, release all fingers, reconnect, and inspect the matching controller in `joy.cpl` before opening the game. Sticks should stay at center, POV should be released, and every button should be up. Version 0.2.0 uses conventional unsigned 16-bit stick centers (32768), sends neutral on connection, and retains an 8% touch deadzone. A centered raw HID report does not prove that an individual game mapped the axes correctly.

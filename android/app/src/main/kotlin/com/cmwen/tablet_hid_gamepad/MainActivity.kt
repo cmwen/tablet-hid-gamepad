@@ -36,6 +36,18 @@ class MainActivity : FlutterActivity() {
             try {
                 when (call.method) {
                     "status" -> result.success(status())
+                    "getLayout" -> result.success(
+                        getPreferences(MODE_PRIVATE).getString("controller_layout", "full")
+                    )
+                    "setLayout" -> {
+                        val layout = call.argument<String>("layout")
+                        require(layout in setOf("full", "switch-style", "simple-rpg")) {
+                            "Unknown controller layout"
+                        }
+                        getPreferences(MODE_PRIVATE).edit()
+                            .putString("controller_layout", layout).apply()
+                        result.success(null)
+                    }
                     "startBluetooth" -> { neutral(); usb.stop(); mode = "bluetooth"; error = null
                         if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
                             requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_ADVERTISE), 10)

@@ -53,6 +53,7 @@ class _ControllerScreenState extends State<ControllerScreen>
   late final settingsCommands = SettingsCommands(
     registry: settingsRegistry,
     interpreter: RuleInterpreter(),
+    timeout: const Duration(seconds: 21),
     read: readSettings,
     write: applySettings,
   );

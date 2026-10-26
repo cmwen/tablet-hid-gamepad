@@ -19,7 +19,9 @@ separate status messages.
 Select Needle for text interpretation. For speech, download Whistle, press Record,
 approve microphone permission, speak, then stop and transcribe. Edit the transcript
 as needed before previewing the settings proposal. Recording is foreground only,
-16 kHz mono, and limited to 30 seconds. Permission approval alone never records.
+16 kHz mono, and limited to 30 seconds. Permission is requested after an explicit
+Record press. The permission method itself does not record; the initiating
+Record action can continue into recording after permission is granted.
 
 ## Pinned artifacts
 
@@ -42,7 +44,9 @@ is process-global and not thread-safe. FFI runs in a background isolate, loads m
 bytes lazily, retains their backing storage, and destroys the upstream shared
 library with `dlclose` after each operation. This releases loaded model globals and
 buffers even on errors. The helper library remains mapped. Model inference is
-synchronous upstream: cancellation/20-second timeout discards delivery, while the
+synchronous upstream. App preview validation allows 21 seconds around the native
+adapter's 20-second limit; the measured device harness uses the same limits.
+Cancellation or timeout discards delivery, while the
 worker finishes and releases resources before the next operation. Hard native
 interruption is not available; no claim of immediate CPU cancellation is made.
 Loading and checksum costs are included in `app_latency_ms`.
@@ -65,9 +69,12 @@ with NDK 28.2.13676358 at Android API28; helper `libgamepad_ai.so` owns its dyna
 loading. ABI symbols are checked before calls. Both targets request a 16 KB maximum
 ELF page size. A later Android 10 ARM64 tablet check confirmed app startup,
 defaults and verified model provisioning; see
-[partial device acceptance](LOCAL_AI_DEVICE_EVALUATION.md). Model loading,
-on-device inference, microphone capture, latency and 16 KB device behavior remain
-unverified. Upstream does not document a minimum SDK.
+[device acceptance and measured run](LOCAL_AI_DEVICE_EVALUATION.md). Native model
+loading, the complete text dataset and one synthetic speech request subsequently
+ran on that device; see [measured results](LOCAL_AI_EVALUATION.md). All supported
+Needle requests were safely rejected and the single synthetic transcript was
+incorrect, so native execution is not product-quality acceptance. Live microphone
+capture and physical 16 KB-page device behavior remain unverified. Upstream does not document a minimum SDK.
 Only arm64-v8a has bundled AI libraries; other app ABIs retain the rule/manual UI.
 
 The old `cactus-flutter` package is archived and its `libcactus.so` does not expose

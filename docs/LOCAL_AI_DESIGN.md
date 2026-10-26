@@ -52,8 +52,9 @@ ends after each request. The UI provides microphone record/stop/transcribe;
 transcription populates editable text and never applies settings automatically.
 Leaving the foreground cancels microphone capture and pending proposals.
 
-No-device validation limits and measured host rule baseline are documented in
-`LOCAL_AI_EVALUATION.md`. Native build success is not evidence of on-device
-inference or host-game acceptance. Preference writes validate all fields, commit
+The host baseline, measured Lenovo model run and remaining device limitations
+are documented in `LOCAL_AI_EVALUATION.md`. Native execution was observed, but
+Needle rejected all supported requests and the synthetic Whistle transcript was
+incorrect. UI/microphone and Windows host-game acceptance remain separate. Preference writes validate all fields, commit
 one native edit, and restore prior in-memory values if disk commit fails; an
 underlying persistent storage failure cannot guarantee durable rollback.

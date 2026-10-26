@@ -93,5 +93,9 @@ settings available. Downloads are explicit and hash verified; inference is local
 after provisioning. Microphone permission is requested only when starting voice
 capture. Review/edit the transcript and tap Preview before applying settings.
 See [design](docs/LOCAL_AI_DESIGN.md), [native compatibility](docs/CACTUS_COMPATIBILITY.md), [host evaluation and remaining device
-checks](docs/LOCAL_AI_EVALUATION.md), and [partial device acceptance](docs/LOCAL_AI_DEVICE_EVALUATION.md). No device inference or new hardware
-acceptance result is claimed for this increment.
+checks](docs/LOCAL_AI_EVALUATION.md), and [device acceptance](docs/LOCAL_AI_DEVICE_EVALUATION.md). On the tested Lenovo,
+Needle rejected all 14 supported requests at the unchanged confidence threshold
+and produced exact tools/arguments on only 8/14; retain Rule as the default. One
+synthetic Whistle clip was transcribed incorrectly. Live microphone and UI
+apply/undo acceptance remain pending; no connectivity-disabled or new Windows
+HID acceptance result is claimed.

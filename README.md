@@ -93,5 +93,5 @@ settings available. Downloads are explicit and hash verified; inference is local
 after provisioning. Microphone permission is requested only when starting voice
 capture. Review/edit the transcript and tap Preview before applying settings.
 See [design](docs/LOCAL_AI_DESIGN.md), [native compatibility](docs/CACTUS_COMPATIBILITY.md), [host evaluation and remaining device
-checks](docs/LOCAL_AI_EVALUATION.md). No device inference or new hardware
+checks](docs/LOCAL_AI_EVALUATION.md), and [partial device acceptance](docs/LOCAL_AI_DEVICE_EVALUATION.md). No device inference or new hardware
 acceptance result is claimed for this increment.

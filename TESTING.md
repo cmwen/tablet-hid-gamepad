@@ -15,3 +15,13 @@ This is a host SDK layout issue; the APK build and signature validation passed.
 Install Android command-line tools using the standard SDK layout before repeating
 `flutter build appbundle --release`. The APK is the directly installable release;
 the AAB is an app-store upload artifact.
+
+Local command tests cover strict multi-clause preflight, current/proposed previews,
+confirmation, cancellation (including delayed interpreter results), stale
+snapshots, undo, low confidence, timeout/error paths, range/type/allowlist
+validation, independent app registries, shared persistence, startup deadzones,
+optional model adapters, and microphone channel bounds. The original HID and
+layout regression suite remains required. Run
+`dart run tool/evaluate_local_commands.dart` for the 30-command host rule
+baseline; see `docs/LOCAL_AI_EVALUATION.md` for denominators and unmeasured
+device acceptance. Native ARM64 linking does not establish working inference.

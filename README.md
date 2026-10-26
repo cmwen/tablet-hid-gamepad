@@ -69,3 +69,29 @@ flutter build apk --debug
 APK: `build/app/outputs/flutter-apk/app-debug.apk`. Release builds require a private signing configuration; see [SIGNING.md](SIGNING.md). GitHub workflows validate debug builds and create signed releases only when repository secrets are configured. No signing credentials are included.
 
 See [observed hardware acceptance](docs/HARDWARE_ACCEPTANCE.md), [protocol and safety design](docs/ARCHITECTURE.md), [testing](TESTING.md) and [third-party notices](THIRD_PARTY_NOTICES.md). Licensed under [MIT](LICENSE). Built from [min-android-app-template](https://github.com/cmwen/min-android-app-template).
+
+## Local language settings (experimental)
+
+Open **Controller settings** (tune icon) for manual layout and independent left/
+right stick deadzones. Defaults retain the existing 8% touch deadzone. Layout
+was the only previously configurable setting; deadzones expose existing input
+behavior as two new persisted settings. Both manual and language controls use
+the same validated storage and neutralize held inputs before applying changes.
+
+The default offline rule interpreter accepts phrases such as `set layout to
+simple-rpg and increase left deadzone a little` or `set right deadzone to 12%`.
+“A little” means one percentage point; the allowed range is 0–30%. Review the
+current/proposed values, then Confirm or Cancel. Undo restores the last applied
+transaction while settings remain unchanged. Unsupported clauses reject the
+whole request; language commands cannot start transports, execute root commands,
+or send controller inputs.
+
+On supported Android ARM64 builds, optionally download Needle3 (~35 MB) for
+local interpretation and Whistle (~17 MB) for push-to-talk transcription. The
+UI reports unavailable runtime/model/platform states and keeps text/manual
+settings available. Downloads are explicit and hash verified; inference is local
+after provisioning. Microphone permission is requested only when starting voice
+capture. Review/edit the transcript and tap Preview before applying settings.
+See [design](docs/LOCAL_AI_DESIGN.md), [native compatibility](docs/CACTUS_COMPATIBILITY.md), [host evaluation and remaining device
+checks](docs/LOCAL_AI_EVALUATION.md). No device inference or new hardware
+acceptance result is claimed for this increment.

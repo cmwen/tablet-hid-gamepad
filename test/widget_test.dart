@@ -131,7 +131,7 @@ void main() {
           return {'connected': true, 'registered': true, 'mode': 'usb'};
         }
         if (call.method == 'getLayout') return savedLayout;
-        if (call.method == 'setLayout') {
+        if (call.method == 'setSettings') {
           savedLayout = call.arguments['layout'] as String;
           return null;
         }

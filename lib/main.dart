@@ -4,6 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'controller_layout.dart';
 import 'gamepad.dart';
+import 'local_ai_commands/commands.dart';
+import 'natural_language_settings.dart';
+import 'settings_panel.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -46,6 +49,76 @@ class _ControllerScreenState extends State<ControllerScreen>
   int layoutRevision = 0;
   Completer<void>? pendingSend;
   ControllerLayout layout = ControllerLayout.full;
+  int leftDeadzone = 8, rightDeadzone = 8;
+  late final settingsCommands = SettingsCommands(
+    registry: settingsRegistry,
+    interpreter: RuleInterpreter(),
+    read: readSettings,
+    write: applySettings,
+  );
+  Map<String, Object> readSettings() => {
+    'layout': layout.storageKey,
+    'leftDeadzone': leftDeadzone,
+    'rightDeadzone': rightDeadzone,
+  };
+
+  Future<void> applySettings(Map<String, Object> values) async {
+    if (changingLayout) {
+      throw const CommandFailure('Settings are busy. Try again.');
+    }
+    if (values.length != settingsRegistry.length) {
+      throw const CommandFailure('Invalid settings.');
+    }
+    for (final definition in settingsRegistry) {
+      if (!values.containsKey(definition.id) ||
+          !definition.accepts(values[definition.id]!)) {
+        throw const CommandFailure('Invalid settings.');
+      }
+    }
+    layoutInteracted = true;
+    layoutRevision++;
+    setState(() => changingLayout = true);
+    pad.reset();
+    await flushInput();
+    try {
+      await channel.invokeMethod<void>('setSettings', values);
+      if (!mounted) return;
+      setState(() {
+        layout = ControllerLayout.fromStorageKey(values['layout']);
+        leftDeadzone = values['leftDeadzone'] as int;
+        rightDeadzone = values['rightDeadzone'] as int;
+      });
+    } on MissingPluginException {
+      if (mounted) {
+        setState(() {
+          layout = ControllerLayout.fromStorageKey(values['layout']);
+          leftDeadzone = values['leftDeadzone'] as int;
+          rightDeadzone = values['rightDeadzone'] as int;
+        });
+      }
+    } finally {
+      if (mounted) setState(() => changingLayout = false);
+    }
+  }
+
+  Future<void> manualSettings(Map<String, Object> values) async {
+    settingsCommands.changed();
+    await applySettings(values);
+  }
+
+  Future<void> openSettings() async {
+    pad.reset();
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => SettingsPanel(
+        commands: settingsCommands,
+        read: readSettings,
+        manualWrite: manualSettings,
+      ),
+    );
+  }
+
   String? localError;
   @override
   void initState() {
@@ -54,7 +127,28 @@ class _ControllerScreenState extends State<ControllerScreen>
     pad.addListener(input);
     timer = Timer.periodic(const Duration(milliseconds: 250), (_) => refresh());
     loadLayout();
+    loadDeadzones();
     refresh();
+  }
+
+  Future<void> loadDeadzones() async {
+    final revision = layoutRevision;
+    try {
+      final raw = await channel.invokeMethod<Object?>('getSettings');
+      final saved = raw is Map ? raw : null;
+      if (!mounted || layoutInteracted || revision != layoutRevision) return;
+      setState(() {
+        final left = saved?['leftDeadzone'];
+        final right = saved?['rightDeadzone'];
+        leftDeadzone = left is int && left >= 0 && left <= 30 ? left : 8;
+        rightDeadzone = right is int && right >= 0 && right <= 30 ? right : 8;
+      });
+      settingsCommands.changed();
+    } on MissingPluginException {
+      // Older native builds keep the original defaults.
+    } on PlatformException {
+      // A preference read failure keeps the original defaults.
+    }
   }
 
   Future<void> loadLayout() async {
@@ -89,25 +183,10 @@ class _ControllerScreenState extends State<ControllerScreen>
 
   Future<void> selectLayout(ControllerLayout next) async {
     if (layout == next || changingLayout) return;
-    layoutInteracted = true;
-    layoutRevision++;
-    setState(() => changingLayout = true);
-    pad.reset();
-    await flushInput();
     try {
-      await channel.invokeMethod<void>('setLayout', {
-        'layout': next.storageKey,
-      });
-    } on MissingPluginException {
-      // Widget preview has no native preference store.
-    } on PlatformException catch (e) {
-      if (mounted) setState(() => localError = e.message);
-    }
-    if (mounted) {
-      setState(() {
-        layout = next;
-        changingLayout = false;
-      });
+      await manualSettings({...readSettings(), 'layout': next.storageKey});
+    } catch (error) {
+      if (mounted) setState(() => localError = error.toString());
     }
   }
 
@@ -189,6 +268,7 @@ class _ControllerScreenState extends State<ControllerScreen>
 
   @override
   void dispose() {
+    settingsCommands.cancel();
     timer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     pad.dispose();
@@ -372,6 +452,11 @@ class _ControllerScreenState extends State<ControllerScreen>
                             : 'Offline · try the controls'),
                 ),
                 const SizedBox(width: 12),
+                IconButton(
+                  tooltip: 'Controller settings',
+                  onPressed: openSettings,
+                  icon: const Icon(Icons.tune),
+                ),
                 FilledButton.tonal(
                   onPressed: setup,
                   child: const Text('Connect'),
@@ -492,6 +577,7 @@ class _ControllerScreenState extends State<ControllerScreen>
                                     38,
                                     78,
                                     StickControl(
+                                      deadzone: leftDeadzone / 100,
                                       label: 'LEFT STICK',
                                       onChanged: (x, y) {
                                         userControlInput();
@@ -503,6 +589,7 @@ class _ControllerScreenState extends State<ControllerScreen>
                                     420,
                                     174,
                                     StickControl(
+                                      deadzone: rightDeadzone / 100,
                                       label: 'RIGHT STICK',
                                       onChanged: (x, y) {
                                         userControlInput();
@@ -823,7 +910,13 @@ class _HoldControlState extends State<HoldControl> {
 }
 
 class StickControl extends StatefulWidget {
-  const StickControl({super.key, required this.label, required this.onChanged});
+  const StickControl({
+    super.key,
+    required this.label,
+    required this.onChanged,
+    this.deadzone = .08,
+  });
+  final double deadzone;
   final String label;
   final void Function(double x, double y) onChanged;
   @override
@@ -837,7 +930,7 @@ class _StickControlState extends State<StickControl> {
     if (e.pointer != pointer) return;
     var v = (e.localPosition - const Offset(70, 70)) / 48;
     if (v.distance > 1) v /= v.distance;
-    if (v.distance < .08) v = Offset.zero;
+    if (v.distance < widget.deadzone) v = Offset.zero;
     setState(() => offset = v);
     widget.onChanged(v.dx, v.dy);
   }

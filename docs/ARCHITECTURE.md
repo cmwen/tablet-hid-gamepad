@@ -27,3 +27,22 @@ The touchscreen offers Full, Switch-style and Simple RPG presets. Android prefer
 Reference: [Android HID Device API](https://developer.android.com/reference/android/bluetooth/BluetoothHidDevice),
 [Windows joystick capabilities](https://learn.microsoft.com/en-us/windows/win32/api/joystickapi/ns-joystickapi-joycaps),
 and [USB HID specifications and usage tables](https://www.usb.org/hid).
+
+Local language commands run outside the touch/report path. The pure Dart
+`local_ai_commands` core accepts injected tool definitions, interpreter, snapshot
+getter and validated transaction writer. Its MVP value schema supports enum
+choices and bounded integer percentages; it is not a general arbitrary-Dart-type
+registry. App definitions and the conservative rule grammar live in
+`natural_language_settings.dart`. Those read/write callbacks bind the registry
+to existing application getters and validated handlers. Manual and language
+settings share one atomic native preference edit. Layout and the newly
+configurable left/right stick deadzones reset inputs before applying changes;
+original 8% defaults and HID encoding remain unchanged.
+
+Needle/Whistle adapters are optional. Downloaded models are pinned and verified,
+private to the app, and inference uses the official native engine on supported
+ARM64 devices. Audio is foreground-only and bounded to 30 seconds. Interpreter
+results can only propose allowlisted settings; they cannot invoke transports,
+root, or HID reports. Every proposal is preflighted, previewed, and confirmed.
+See `LOCAL_AI_DESIGN.md` and `CACTUS_COMPATIBILITY.md` for implementation details
+and device verification still required.

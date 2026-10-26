@@ -22,7 +22,9 @@ The narrow exact-phrase baseline is expected to pass its curated vocabulary.
 This does not estimate general natural-language accuracy or compare model
 quality. A paraphrase such as “make it easier” is intentionally rejected.
 
-No Android device was attached for this work. Needle3 tool accuracy, Whistle
+Initial validation used the host only. A later Lenovo tablet check confirmed
+startup/defaults and model provisioning; see
+[partial device acceptance](LOCAL_AI_DEVICE_EVALUATION.md). Needle3 tool accuracy, Whistle
 transcription accuracy, real tablet median/P95 latency, cold-start latency,
 RSS, battery drain and HID behavior during inference remain **unmeasured**.
 Do not substitute upstream benchmark numbers for this application's results.

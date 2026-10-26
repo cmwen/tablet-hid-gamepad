@@ -63,9 +63,11 @@ transcript remains empty. The app does not execute speech directly.
 The official Android static archive links successfully into `libgamepad_needle.so`
 with NDK 28.2.13676358 at Android API28; helper `libgamepad_ai.so` owns its dynamic
 loading. ABI symbols are checked before calls. Both targets request a 16 KB maximum
-ELF page size. This is build/link evidence only: no physical Android device was
-attached, so loading, on-device inference, microphone capture, latency and 16 KB
-device behavior remain unverified. Upstream does not document a minimum SDK.
+ELF page size. A later Android 10 ARM64 tablet check confirmed app startup,
+defaults and verified model provisioning; see
+[partial device acceptance](LOCAL_AI_DEVICE_EVALUATION.md). Model loading,
+on-device inference, microphone capture, latency and 16 KB device behavior remain
+unverified. Upstream does not document a minimum SDK.
 Only arm64-v8a has bundled AI libraries; other app ABIs retain the rule/manual UI.
 
 The old `cactus-flutter` package is archived and its `libcactus.so` does not expose

@@ -39,6 +39,9 @@ tasks.configureEach {
     }
 }
 
+// Explicit test-only side-by-side identity; normal debug/release IDs remain unchanged.
+val localAiEvaluation = providers.gradleProperty("localAiEvaluation").orNull == "true"
+
 android {
     // TODO: Change namespace to match your package name (e.g., "com.yourcompany.yourapp")
     namespace = "com.cmwen.tablet_hid_gamepad"
@@ -60,6 +63,7 @@ android {
         applicationId = "com.cmwen.tablet_hid_gamepad"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
+        manifestPlaceholders["appLabel"] = "Tablet HID Gamepad"
         minSdk = 28
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
@@ -89,6 +93,10 @@ android {
 
     buildTypes {
         debug {
+            if (localAiEvaluation) {
+                applicationIdSuffix = ".localai"
+                manifestPlaceholders["appLabel"] = "Gamepad AI Evaluation"
+            }
             // Faster debug builds
             isMinifyEnabled = false
             isShrinkResources = false

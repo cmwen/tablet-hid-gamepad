@@ -1,9 +1,12 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'controller_layout.dart';
 import 'gamepad.dart';
+import 'adaptive_input.dart';
+import 'adaptive_surface.dart';
 import 'local_ai_commands/commands.dart';
 import 'natural_language_settings.dart';
 import 'settings_panel.dart';
@@ -42,6 +45,31 @@ class _ControllerScreenState extends State<ControllerScreen>
     with WidgetsBindingObserver {
   static const channel = MethodChannel('tablet_hid_gamepad/hid');
   final pad = GamepadState();
+  late final adaptiveMapper = ActionMapper(
+    button: pad.button,
+    stick: pad.stick,
+  );
+  late final adaptive = AdaptiveInput(adaptiveMapper.apply);
+  bool adaptiveMode = false;
+  final reportQueue = Queue<Uint8List>();
+  bool resettingInput = false;
+  void resetInput() {
+    reportQueue.clear();
+    dirty = false;
+    resettingInput = true;
+    adaptive.suspend();
+    adaptiveMapper.reset();
+    pad.reset();
+    resettingInput = false;
+    input();
+  }
+
+  void toggleAdaptive() {
+    resetInput();
+    userControlInput();
+    setState(() => adaptiveMode = !adaptiveMode);
+  }
+
   Map<String, dynamic> status = {};
   Timer? timer;
   bool sending = false, dirty = false, connected = false;
@@ -79,7 +107,7 @@ class _ControllerScreenState extends State<ControllerScreen>
     layoutInteracted = true;
     layoutRevision++;
     setState(() => changingLayout = true);
-    pad.reset();
+    resetInput();
     await flushInput();
     try {
       await channel.invokeMethod<void>('setSettings', values);
@@ -108,7 +136,7 @@ class _ControllerScreenState extends State<ControllerScreen>
   }
 
   Future<void> openSettings() async {
-    pad.reset();
+    resetInput();
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -164,7 +192,7 @@ class _ControllerScreenState extends State<ControllerScreen>
         return;
       }
       setState(() => changingLayout = true);
-      pad.reset();
+      resetInput();
       await flushInput();
       if (!mounted) return;
       if (layoutInteracted || revision != layoutRevision) {
@@ -202,7 +230,7 @@ class _ControllerScreenState extends State<ControllerScreen>
       final value = await channel.invokeMapMethod<String, dynamic>('status');
       if (!mounted) return;
       final nextConnected = value?['connected'] == true;
-      if (connected != nextConnected) pad.reset();
+      if (connected != nextConnected) resetInput();
       setState(() {
         status = value ?? {};
         connected = nextConnected;
@@ -215,6 +243,23 @@ class _ControllerScreenState extends State<ControllerScreen>
   }
 
   void input() {
+    if (resettingInput) return;
+    // Preserve press/release edges while a native report is in flight.
+    // Overflow fails closed, discarding queued actions and pausing adaptive input.
+    if (reportQueue.length >= 256) {
+      reportQueue.clear();
+      resetInput();
+      return;
+    }
+    final report = pad.report();
+    // Coalesce analog motion only within an unchanged button/hat state.
+    if (reportQueue.isNotEmpty &&
+        reportQueue.last[0] == report[0] &&
+        reportQueue.last[1] == report[1] &&
+        reportQueue.last[2] == report[2]) {
+      reportQueue.removeLast();
+    }
+    reportQueue.add(report);
     dirty = true;
     send();
   }
@@ -236,13 +281,17 @@ class _ControllerScreenState extends State<ControllerScreen>
   Future<void> drainReports(Completer<void> completion) async {
     try {
       while (dirty && mounted) {
-        dirty = false;
-        await channel.invokeMethod<bool>('report', {'body': pad.report()});
+        final report = reportQueue.removeFirst();
+        dirty = reportQueue.isNotEmpty;
+        await channel.invokeMethod<bool>('report', {'body': report});
       }
     } on MissingPluginException {
       dirty = false;
+      reportQueue.clear();
     } on PlatformException catch (e) {
+      resetInput();
       dirty = false;
+      reportQueue.clear();
       if (mounted) setState(() => localError = e.message);
     } finally {
       sending = false;
@@ -252,7 +301,7 @@ class _ControllerScreenState extends State<ControllerScreen>
   }
 
   Future<void> command(String name, [Map<String, dynamic>? args]) async {
-    pad.reset();
+    resetInput();
     try {
       await channel.invokeMethod<void>(name, args);
       if (mounted) setState(() => localError = null);
@@ -264,7 +313,7 @@ class _ControllerScreenState extends State<ControllerScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) pad.reset();
+    if (state != AppLifecycleState.resumed) resetInput();
   }
 
   @override
@@ -272,12 +321,13 @@ class _ControllerScreenState extends State<ControllerScreen>
     settingsCommands.cancel();
     timer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
+    adaptive.suspend();
     pad.dispose();
     super.dispose();
   }
 
   Future<void> setup() async {
-    pad.reset();
+    resetInput();
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -414,10 +464,17 @@ class _ControllerScreenState extends State<ControllerScreen>
                   ),
                 ),
                 const Spacer(),
+                IconButton(
+                  tooltip: adaptiveMode
+                      ? 'Use fixed gamepad'
+                      : 'Adaptive fingers (experimental)',
+                  onPressed: toggleAdaptive,
+                  icon: Icon(adaptiveMode ? Icons.gamepad : Icons.pan_tool_alt),
+                ),
                 PopupMenuButton<ControllerLayout>(
                   tooltip: 'Controller layout',
                   initialValue: layout,
-                  enabled: !changingLayout,
+                  enabled: !changingLayout && !adaptiveMode,
                   onSelected: selectLayout,
                   itemBuilder: (context) => [
                     for (final option in ControllerLayout.values)
@@ -500,6 +557,8 @@ class _ControllerScreenState extends State<ControllerScreen>
           Expanded(
             child: changingLayout
                 ? const Center(child: CircularProgressIndicator())
+                : adaptiveMode
+                ? AdaptiveSurface(input: adaptive, onReset: resetInput)
                 : LayoutBuilder(
                     key: ValueKey(layout),
                     builder: (context, box) {

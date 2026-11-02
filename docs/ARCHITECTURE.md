@@ -46,3 +46,11 @@ results can only propose allowlisted settings; they cannot invoke transports,
 root, or HID reports. Every proposal is preflighted, previewed, and confirmed.
 See `LOCAL_AI_DESIGN.md` and `CACTUS_COMPATIBILITY.md` for implementation details
 and device verification still required.
+
+The opt-in adaptive surface adds independent pointer tracking, explicitly labeled
+calibration anchors, replaceable tap/hold and joystick patterns, typed profiles,
+semantic actions and source-aware button mapping before `GamepadState`. It does
+not change HID encoding or transport. The shared sender now retains button/hat
+edges while coalescing analog-only snapshots, bounded to 256 pending reports;
+mode/lifecycle/connection resets discard stale queued input. See
+[adaptive input](ADAPTIVE_INPUT.md) for the milestone boundary and ADR deviations.

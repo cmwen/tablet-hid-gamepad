@@ -1,0 +1,2 @@
+# Preserve the supplied ADR byte-for-byte, including Markdown hard line breaks.
+docs/adr/001-adaptive-ten-finger-touch-gamepad.md whitespace=-blank-at-eol

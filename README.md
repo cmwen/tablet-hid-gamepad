@@ -99,3 +99,7 @@ and produced exact tools/arguments on only 8/14; retain Rule as the default. One
 synthetic Whistle clip was transcribed incorrectly. Live microphone and UI
 apply/undo acceptance remain pending; no connectivity-disabled or new Windows
 HID acceptance result is claimed.
+
+## Adaptive fingers prototype
+
+The header hand icon opens an opt-in, guided finger-calibration surface. Tap/hold buttons and thumb-drag sticks feed the existing HID connection; fixed layouts remain available. Calibrate one or more fingers, then Play and lift resting contacts before their first action. See [prototype instructions and limitations](docs/ADAPTIVE_INPUT.md) and the exact, still-Proposed [ADR-001](docs/adr/001-adaptive-ten-finger-touch-gamepad.md). Hardware ten-point feasibility and eyes-free usability remain unverified.
